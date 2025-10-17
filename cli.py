@@ -28,6 +28,7 @@ def cli():
     Phase 2: LLM-enhanced code understanding (Bedrock only)
     Phase 2.5: Multi-provider LLM analysis (OpenAI + Bedrock)
     Phase 3: Vulnerability scanning (Semgrep + Bandit)
+    Phase 4: Fuzzy logic risk assessment (--fuzzy-logic or --dual-scoring)
     """
     pass
 
@@ -47,7 +48,13 @@ def cli():
               help='Comma-separated list of scanners to run (semgrep,bandit)')
 @click.option('--skip-cost-preview', is_flag=True, default=False,
               help='Skip cost preview and consent prompt for automated usage')
-def analyze(repository_url, output, config, phase, aws_profile, provider, scan_vulnerabilities, scanners, skip_cost_preview):
+@click.option('--fuzzy-logic', is_flag=True, default=False,
+              help='Use fuzzy logic risk assessment instead of rule-based (Phase 4)')
+@click.option('--dual-scoring', is_flag=True, default=False,
+              help='Run both fuzzy and rule-based scoring for comparison')
+@click.option('--fuzzy-config', default='fuzzy_risk_config.yaml',
+              help='Fuzzy logic configuration file path')
+def analyze(repository_url, output, config, phase, aws_profile, provider, scan_vulnerabilities, scanners, skip_cost_preview, fuzzy_logic, dual_scoring, fuzzy_config):
     """Analyze a GitHub repository and generate a manifest"""
     click.echo(f"🔍 Analyzing repository: {repository_url} (Phase {phase})")
     
@@ -261,6 +268,116 @@ def analyze(repository_url, output, config, phase, aws_profile, provider, scan_v
             except Exception as e:
                 click.echo(f"❌ Vulnerability scanning failed: {e}")
                 click.echo("⚠️  Continuing with analysis without vulnerability data...")
+        
+        # Phase 4: Fuzzy Logic Risk Assessment (if enabled)
+        if (phase == '3' or scan_vulnerabilities) and (fuzzy_logic or dual_scoring):
+            click.echo("\n🧠 Phase 4: Fuzzy Logic Risk Assessment...")
+            
+            try:
+                if dual_scoring:
+                    from src.dual_risk_scorer import DualRiskScoringEngine
+                    click.echo("🔄 Running dual scoring system (Rule-based + Fuzzy Logic)...")
+                    
+                    dual_engine = DualRiskScoringEngine(config, fuzzy_config)
+                    
+                    # Process files with vulnerabilities
+                    files_with_vulns = [f for f in manifest.files if f.vulnerabilities]
+                    click.echo(f"📊 Assessing risk for {len(files_with_vulns)} files with vulnerabilities...")
+                    
+                    dual_results = []
+                    comparison_stats = {'agreement': 0, 'disagreement': 0, 'score_diffs': []}
+                    
+                    for file_info in files_with_vulns:
+                        result = dual_engine.assess_risk(file_info)
+                        if result and result.primary_result:
+                            dual_results.append(result)
+                            
+                            # Update file_info with primary result
+                            file_info.risk_score = result.primary_result.risk_score
+                            file_info.priority = result.primary_result.priority
+                            file_info.sla_hours = result.primary_result.sla_hours
+                            
+                            # Collect comparison statistics
+                            if result.secondary_result:
+                                if result.priority_agreement:
+                                    comparison_stats['agreement'] += 1
+                                else:
+                                    comparison_stats['disagreement'] += 1
+                                comparison_stats['score_diffs'].append(result.score_difference)
+                    
+                    # Display dual scoring summary
+                    click.echo(f"✅ Dual risk assessment complete!")
+                    click.echo(f"🎯 Primary method: {dual_results[0].primary_method if dual_results else 'N/A'}")
+                    click.echo(f"🤝 Priority agreement: {comparison_stats['agreement']}/{comparison_stats['agreement'] + comparison_stats['disagreement']}")
+                    
+                    if comparison_stats['score_diffs']:
+                        avg_diff = sum(comparison_stats['score_diffs']) / len(comparison_stats['score_diffs'])
+                        max_diff = max(comparison_stats['score_diffs'])
+                        click.echo(f"📏 Average score difference: {avg_diff:.2f}")
+                        click.echo(f"📏 Maximum score difference: {max_diff:.2f}")
+                    
+                elif fuzzy_logic:
+                    from src.fuzzy_risk_scorer import FuzzyRiskAssessment
+                    click.echo("🧠 Running fuzzy logic risk assessment...")
+                    
+                    fuzzy_engine = FuzzyRiskAssessment(fuzzy_config)
+                    
+                    # Process files with vulnerabilities
+                    files_with_vulns = [f for f in manifest.files if f.vulnerabilities]
+                    click.echo(f"📊 Assessing risk for {len(files_with_vulns)} files with vulnerabilities...")
+                    
+                    fuzzy_results = []
+                    for file_info in files_with_vulns:
+                        result = fuzzy_engine.assess_risk(file_info)
+                        if result:
+                            fuzzy_results.append(result)
+                            
+                            # Update file_info with fuzzy result
+                            file_info.risk_score = result.risk_score
+                            file_info.priority = result.priority
+                            file_info.sla_hours = result.sla_hours
+                    
+                    # Display fuzzy assessment summary
+                    click.echo(f"✅ Fuzzy logic risk assessment complete!")
+                    click.echo(f"🧠 Files assessed: {len(fuzzy_results)}")
+                    
+                    # Show priority distribution
+                    priority_counts = {}
+                    for result in fuzzy_results:
+                        priority = result.priority
+                        priority_counts[priority] = priority_counts.get(priority, 0) + 1
+                    
+                    if priority_counts:
+                        click.echo(f"🎯 Priority distribution:")
+                        for priority in ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO']:
+                            count = priority_counts.get(priority, 0)
+                            if count > 0:
+                                icon = {'CRITICAL': '🔴', 'HIGH': '🟠', 'MEDIUM': '🟡', 'LOW': '🟢', 'INFO': '⚪'}.get(priority, '⚪')
+                                click.echo(f"   {icon} {priority}: {count} files")
+                
+            except ImportError as e:
+                click.echo(f"❌ Fuzzy logic system not available: {e}")
+                click.echo("💡 Try: pip install scikit-fuzzy matplotlib")
+            except Exception as e:
+                click.echo(f"❌ Fuzzy risk assessment failed: {e}")
+                click.echo("⚠️  Falling back to rule-based risk scoring...")
+                
+                # Fallback to rule-based scoring
+                try:
+                    from src.risk_scorer import RiskScoringEngine
+                    rule_engine = RiskScoringEngine(config)
+                    
+                    files_with_vulns = [f for f in manifest.files if f.vulnerabilities]
+                    for file_info in files_with_vulns:
+                        result = rule_engine.calculate_risk_assessment(file_info)
+                        if result:
+                            file_info.risk_score = result.risk_score
+                            file_info.priority = result.priority
+                            file_info.sla_hours = result.sla_hours
+                    
+                    click.echo(f"✅ Rule-based risk assessment complete (fallback)")
+                except Exception as fallback_e:
+                    click.echo(f"❌ Fallback risk assessment also failed: {fallback_e}")
         
         # Save manifest
         analyzer.save_manifest(manifest, output)
@@ -690,6 +807,72 @@ def analyze_tokens(manifest_path, output, config, provider):
         
     except Exception as e:
         click.echo(f"❌ Error: {str(e)}", err=True)
+        sys.exit(1)
+
+
+@cli.command()
+@click.option('--config', '-c', default='fuzzy_risk_config.yaml', help='Fuzzy logic configuration file path')
+@click.option('--dual-test', is_flag=True, default=False, help='Test both fuzzy and rule-based systems')
+def test_fuzzy_logic(config, dual_test):
+    """Test fuzzy logic risk assessment system (Phase 4)"""
+    try:
+        click.echo("🧠 Testing Fuzzy Logic Risk Assessment System...")
+        click.echo("="*60)
+        
+        if dual_test:
+            click.echo("🔄 Testing dual scoring system (Rule-based + Fuzzy Logic)...")
+            from test_fuzzy_logic import main as run_fuzzy_tests
+            success = run_fuzzy_tests()
+            
+            if success:
+                click.echo("\n🎉 All fuzzy logic tests passed!")
+                click.echo("💡 You can now use --fuzzy-logic or --dual-scoring flags")
+            else:
+                click.echo("\n❌ Some fuzzy logic tests failed")
+                sys.exit(1)
+                
+        else:
+            # Test fuzzy engine initialization only
+            from src.fuzzy_risk_scorer import FuzzyRiskAssessment
+            
+            try:
+                fuzzy_engine = FuzzyRiskAssessment(config)
+                click.echo("✅ Fuzzy logic engine initialized successfully")
+                click.echo(f"📝 Configuration: {config}")
+                
+                # Test if scikit-fuzzy is available
+                import skfuzzy as fuzz
+                click.echo("✅ scikit-fuzzy library available")
+                
+                # Check if dual engine works
+                from src.dual_risk_scorer import DualRiskScoringEngine
+                dual_engine = DualRiskScoringEngine("risk_scoring_config.yaml", config)
+                click.echo("✅ Dual scoring engine available")
+                
+                click.echo("\n🎯 Fuzzy Logic System Status:")
+                click.echo(f"   Fuzzy Engine: {'Available' if dual_engine.is_fuzzy_enabled() else 'Disabled'}")
+                click.echo(f"   Rule-based Engine: {'Available' if dual_engine.is_rule_based_available() else 'Unavailable'}")
+                
+                if dual_engine.is_fuzzy_enabled():
+                    click.echo("\n🎉 Fuzzy logic system is ready for use!")
+                    click.echo("💡 Use --fuzzy-logic flag for fuzzy-only scoring")
+                    click.echo("💡 Use --dual-scoring flag for comparative analysis")
+                else:
+                    click.echo("\n⚠️  Fuzzy logic is disabled in configuration")
+                    click.echo("💡 Check fuzzy_risk_config.yaml -> fuzzy_logic.enabled")
+                
+            except Exception as e:
+                click.echo(f"❌ Fuzzy logic system test failed: {e}")
+                click.echo("💡 Try: pip install scikit-fuzzy matplotlib")
+                sys.exit(1)
+                
+    except ImportError as e:
+        click.echo(f"❌ Required modules not found: {e}")
+        click.echo("💡 Make sure fuzzy logic modules are available")
+        click.echo("💡 Try: pip install scikit-fuzzy matplotlib")
+        sys.exit(1)
+    except Exception as e:
+        click.echo(f"❌ Test failed: {str(e)}")
         sys.exit(1)
 
 

@@ -1,0 +1,216 @@
+# Fuzzy Logic Risk Assessment Configuration for CodeSentinel
+# This file defines the fuzzy logic parameters for intelligent risk scoring
+
+# Enable/disable fuzzy logic system
+fuzzy_logic:
+  enabled: true  # Set to false to fallback to rule-based scoring
+  
+  # Defuzzification method: 'centroid', 'bisector', 'mom', 'som', 'lom'
+  defuzzification_method: 'centroid'
+  
+  # Fuzzy membership functions configuration
+  # Format: [point1, point2, point3, point4] for trapezoids, [point1, point2, point3] for triangles
+  membership_functions:
+    
+    # Code Criticality: How critical is this code to system security (0-10)
+    code_criticality:
+      low: [0, 0, 2, 4]                    # Documentation, simple utilities
+      medium: [2, 5, 8]                    # Config files, frontend components  
+      high: [6, 8, 10, 10]                 # APIs, data processing, important backend
+      critical_infrastructure: [8, 9, 10, 10]  # Authentication, core security components
+    
+    # Vulnerability Severity: Aggregated severity of all vulnerabilities (0-10)
+    vulnerability_severity:
+      minimal: [0, 0, 1, 3]               # No or very low impact vulnerabilities
+      moderate: [2, 4, 6]                 # Medium impact, some risk
+      severe: [5, 7, 9]                   # High impact, significant risk
+      critical: [8, 9, 10, 10]            # Critical vulnerabilities, immediate attention
+    
+    # Exposure Level: How accessible is this code to external threats (0-10)
+    exposure_level:
+      protected: [0, 0, 2, 4]             # Internal utilities, tests, documentation
+      exposed: [3, 5, 7]                  # Backend services, internal APIs
+      highly_exposed: [6, 8, 10, 10]      # Public APIs, frontend, external interfaces
+    
+    # Confidence Factor: LLM analysis confidence (0-1)
+    confidence_factor:
+      low_confidence: [0, 0, 0.3, 0.5]    # Low confidence in LLM analysis
+      medium_confidence: [0.4, 0.6, 0.8]  # Moderate confidence
+      high_confidence: [0.7, 0.8, 1, 1]   # High confidence in analysis
+    
+    # Risk Level: Final risk output (0-10)
+    risk_level:
+      very_low: [0, 0, 1, 2]              # INFO priority
+      low: [1, 2.5, 4]                    # LOW priority
+      medium: [3, 5, 7]                   # MEDIUM priority
+      high: [6, 7.5, 9]                   # HIGH priority
+      very_high: [8, 9, 10, 10]           # CRITICAL priority
+
+  # Expert fuzzy rules that encode security professional reasoning
+  # These rules define how input combinations map to risk levels
+  rules:
+    # Critical Infrastructure Protection Rules
+    - "IF code_criticality IS critical_infrastructure THEN risk_level IS very_high"
+    - "IF code_criticality IS critical_infrastructure AND vulnerability_severity IS moderate THEN risk_level IS very_high"
+    
+    # High Risk Combination Rules
+    - "IF code_criticality IS high AND vulnerability_severity IS critical THEN risk_level IS very_high"
+    - "IF code_criticality IS high AND vulnerability_severity IS severe THEN risk_level IS high"
+    - "IF exposure_level IS highly_exposed AND vulnerability_severity IS critical THEN risk_level IS very_high"
+    - "IF exposure_level IS highly_exposed AND vulnerability_severity IS severe THEN risk_level IS high"
+    
+    # Medium-High Risk Rules
+    - "IF code_criticality IS medium AND vulnerability_severity IS critical THEN risk_level IS very_high"
+    - "IF code_criticality IS medium AND vulnerability_severity IS severe THEN risk_level IS high"
+    - "IF code_criticality IS high AND vulnerability_severity IS moderate THEN risk_level IS medium"
+    - "IF exposure_level IS highly_exposed AND vulnerability_severity IS moderate THEN risk_level IS medium"
+    
+    # Medium Risk Rules
+    - "IF code_criticality IS medium AND vulnerability_severity IS moderate THEN risk_level IS medium"
+    - "IF code_criticality IS low AND vulnerability_severity IS critical THEN risk_level IS high"
+    - "IF code_criticality IS low AND vulnerability_severity IS severe THEN risk_level IS medium"
+    - "IF exposure_level IS exposed AND vulnerability_severity IS severe THEN risk_level IS medium"
+    - "IF exposure_level IS exposed AND vulnerability_severity IS moderate THEN risk_level IS low"
+    
+    # Low Risk Rules
+    - "IF code_criticality IS low AND vulnerability_severity IS moderate THEN risk_level IS low"
+    - "IF code_criticality IS medium AND vulnerability_severity IS minimal THEN risk_level IS low"
+    - "IF exposure_level IS protected AND vulnerability_severity IS severe THEN risk_level IS medium"
+    - "IF exposure_level IS protected AND vulnerability_severity IS moderate THEN risk_level IS low"
+    
+    # Very Low Risk Rules
+    - "IF code_criticality IS low AND vulnerability_severity IS minimal THEN risk_level IS very_low"
+    - "IF exposure_level IS protected AND vulnerability_severity IS minimal THEN risk_level IS very_low"
+    
+    # Confidence Adjustment Rules (modify risk based on LLM confidence)
+    # Note: These are conceptual - actual implementation may need different approach
+    - "IF confidence_factor IS high_confidence AND code_criticality IS high THEN risk_level IS high"
+    - "IF confidence_factor IS low_confidence AND code_criticality IS medium THEN risk_level IS low"
+
+  # Rule weights for handling conflicting rules (advanced feature)
+  rule_weights:
+    critical_infrastructure_rules: 1.0      # Highest priority
+    high_risk_combinations: 0.9             # Very high priority
+    exposure_based_rules: 0.8               # High priority  
+    confidence_adjustments: 0.7             # Lower priority
+    
+  # Advanced configuration
+  advanced:
+    # Aggregation method for multiple rule conclusions: 'max', 'sum', 'probor'
+    aggregation_method: 'max'
+    
+    # Implication method: 'min', 'prod'
+    implication_method: 'min'
+    
+    # Enable rule explanation tracking (may impact performance)
+    track_rule_activation: true
+    
+    # Smoothing factor for membership functions (0.0 = sharp, 1.0 = smooth)
+    smoothing_factor: 0.1
+
+# Priority thresholds (risk score ranges for each priority level)
+priority_thresholds:
+  critical: 8.0     # Risk scores >= 8.0
+  high: 6.0         # Risk scores 6.0-7.9  
+  medium: 4.0       # Risk scores 4.0-5.9
+  low: 2.0          # Risk scores 2.0-3.9
+  info: 0.0         # Risk scores < 2.0
+
+# SLA response times by priority level (in hours)
+sla_hours:
+  critical: 4       # 4 hours for critical issues
+  high: 24          # 1 day for high priority
+  medium: 72        # 3 days for medium priority
+  low: 168          # 1 week for low priority
+  info: null        # No SLA for informational findings
+
+# Migration and comparison settings
+migration:
+  # Run both fuzzy and rule-based systems in parallel for comparison
+  dual_scoring: true
+  
+  # Confidence threshold to prefer fuzzy over rule-based (0.0-1.0)
+  # Higher values mean fuzzy is only used when very confident
+  fuzzy_confidence_threshold: 0.6
+  
+  # Maximum allowed difference between fuzzy and rule-based scores
+  # If difference exceeds this, flag for manual review
+  max_score_difference: 2.0
+  
+  # Log detailed comparison results for analysis
+  log_comparisons: true
+  
+  # Validation mode: if true, always use rule-based as ground truth
+  validation_mode: false
+
+# Category-specific adjustments (optional enhancement)
+category_adjustments:
+  # Boost risk for certain categories regardless of other factors
+  authentication:
+    risk_boost: 0.5   # Add 0.5 to final risk score
+    min_risk: 4.0     # Minimum risk score for auth files with vulnerabilities
+    
+  api:
+    risk_boost: 0.3   # APIs get slight boost due to exposure
+    
+  config:
+    exposure_multiplier: 1.2  # Config files have higher effective exposure
+
+# Uncertainty handling configuration
+uncertainty:
+  # How to handle low confidence LLM analysis
+  low_confidence_penalty: 0.5   # Reduce risk score by this amount
+  
+  # Confidence interval calculation method
+  interval_method: 'linear'     # 'linear', 'exponential', 'logarithmic'
+  
+  # Base uncertainty range as fraction of risk score
+  base_uncertainty: 0.15        # ±15% uncertainty range
+  
+  # Maximum uncertainty range (absolute points)
+  max_uncertainty: 2.0          # Never more than ±2.0 points uncertainty
+
+# Performance optimization settings
+performance:
+  # Cache fuzzy computations for identical inputs
+  enable_caching: true
+  
+  # Maximum cache size (number of computations to remember)
+  cache_size: 1000
+  
+  # Batch processing size for multiple files
+  batch_size: 50
+  
+  # Enable parallel processing for large repositories
+  enable_parallel: true
+  
+  # Number of worker processes (null = auto-detect)
+  worker_processes: null
+
+# Visualization settings (for debugging and analysis)
+visualization:
+  # Generate membership function plots
+  plot_membership_functions: false
+  
+  # Save fuzzy rule activation charts
+  plot_rule_activations: false
+  
+  # Output directory for visualization files
+  output_directory: "fuzzy_plots"
+  
+  # Image format: 'png', 'svg', 'pdf'
+  image_format: 'png'
+
+# Logging configuration for fuzzy system
+logging:
+  # Log level for fuzzy operations: DEBUG, INFO, WARNING, ERROR
+  level: 'INFO'
+  
+  # Log fuzzy computation details
+  log_computations: false
+  
+  # Log rule activations and membership degrees
+  log_rule_details: false
+  
+  # Log performance metrics
+  log_performance: true
