@@ -319,17 +319,147 @@ CodeSentinel/
     └── phase-summaries/         # Development phase docs
 ```
 
+## 🧠 Fuzzy Logic Risk Assessment (Phase 4)
+
+### Implementation Architecture
+
+The fuzzy logic system transforms the current rule-based approach into an intelligent inference engine that mimics how security experts assess risk by considering multiple interconnected factors with natural uncertainty handling.
+
+#### Core Components
+
+**1. Fuzzy Input Preprocessing**
+```python
+# Convert LLM analysis + vulnerabilities into fuzzy input variables
+Code_Criticality = f(category, security_relevance, architectural_role)
+Vulnerability_Severity = f(severities, count, impact_types) 
+Exposure_Level = f(category, external_interfaces, attack_surface)
+Confidence_Factor = llm_confidence_score
+```
+
+**2. Membership Functions (Linguistic Variables)**
+```
+Code_Criticality: [Low, Medium, High, Critical_Infrastructure]
+Vulnerability_Severity: [Minimal, Moderate, Severe, Critical]  
+Exposure_Level: [Protected, Exposed, Highly_Exposed]
+Confidence_Factor: [Low_Confidence, Medium_Confidence, High_Confidence]
+Risk_Level: [Very_Low, Low, Medium, High, Very_High]
+```
+
+**3. Fuzzy Rule System**
+```yaml
+# Expert rules that encode security professional reasoning
+rules:
+  # Critical infrastructure protection
+  - "IF code_criticality IS critical_infrastructure THEN risk IS very_high"
+  - "IF code_criticality IS high AND vulnerability_severity IS critical THEN risk IS very_high"
+  
+  # Exposure-based assessment  
+  - "IF exposure_level IS highly_exposed AND vulnerability_severity IS moderate THEN risk IS high"
+  - "IF exposure_level IS protected AND vulnerability_severity IS severe THEN risk IS medium"
+  
+  # Authentication priority rules
+  - "IF category IS authentication AND vulnerability_severity IS moderate THEN risk IS high"
+  - "IF category IS authentication AND exposure_level IS highly_exposed THEN risk IS very_high"
+  
+  # Confidence adjustment rules
+  - "IF confidence_factor IS low_confidence THEN risk IS reduced_by_20_percent"
+  - "IF confidence_factor IS high_confidence THEN risk IS boosted_by_10_percent"
+  
+  # Multiple vulnerability handling
+  - "IF vulnerability_count IS very_high THEN risk IS increased_significantly"
+  - "IF vulnerability_diversity IS high THEN risk IS increased_moderately"
+```
+
+**4. Defuzzification & Output**
+- **Centroid Method**: Weighted average of output membership functions
+- **Risk Score**: Continuous 0-10 scale with smooth transitions  
+- **Priority Mapping**: Fuzzy boundaries between CRITICAL/HIGH/MEDIUM/LOW
+- **Confidence Intervals**: Range estimates reflecting input uncertainty
+
+#### Technical Implementation
+
+```python
+import numpy as np
+import skfuzzy as fuzz
+from skfuzzy import control as ctrl
+
+class FuzzyRiskAssessment:
+    def __init__(self, config_path="fuzzy_risk_config.yaml"):
+        self.setup_fuzzy_variables()
+        self.load_expert_rules(config_path)
+        self.create_control_system()
+    
+    def assess_risk(self, file_info: FileInfo) -> FuzzyRiskResult:
+        # Preprocess inputs into fuzzy variables
+        inputs = self.preprocess_inputs(file_info)
+        
+        # Run fuzzy inference
+        risk_output = self.fuzzy_system.compute(inputs)
+        
+        # Generate detailed assessment
+        return FuzzyRiskResult(
+            risk_score=risk_output.defuzzified_value,
+            confidence_interval=risk_output.confidence_range,
+            activated_rules=risk_output.fired_rules,
+            membership_degrees=risk_output.input_memberships,
+            reasoning=self.generate_fuzzy_reasoning(risk_output)
+        )
+```
+
+#### Migration Strategy
+
+**Phase 4.1: Parallel Implementation**
+- Implement fuzzy engine alongside existing rule-based system
+- Run both scoring methods simultaneously for comparison
+- Validate fuzzy results against security expert assessments
+
+**Phase 4.2: Gradual Transition** 
+- Introduce fuzzy scoring as optional feature (`--fuzzy-logic` flag)
+- Allow configuration to choose between rule-based and fuzzy methods
+- Gather user feedback and refine fuzzy rules
+
+**Phase 4.3: Full Migration**
+- Make fuzzy logic the default scoring method
+- Maintain rule-based as fallback for edge cases
+- Provide migration tools for existing configurations
+
 ## 🎯 Smart Risk Scoring System
 
 CodeSentinel features a fully configurable risk scoring system that automatically prioritizes vulnerabilities based on multiple factors. The system combines vulnerability severity with file categorization and security relevance to generate actionable risk assessments.
 
 ### Risk Calculation Method
 
-The risk scoring engine uses a **3-factor weighted approach**:
+> 🚧 **Phase 4 Enhancement**: Migrating from rule-based to **Fuzzy Logic Risk Assessment** for more intelligent, context-aware risk scoring.
 
+#### Current: Rule-Based Scoring (Phase 3)
+The current system uses a **3-factor weighted approach**:
 - **Vulnerability Severity (40%)**: Based on scanner findings (Critical, High, Medium, Low, Info)
-- **File Category (35%)**: Authentication files get higher scores than documentation
+- **File Category (35%)**: Authentication files get higher scores than documentation  
 - **Security Relevance (25%)**: LLM-determined security importance
+
+#### Planned: Fuzzy Logic Risk Assessment (Phase 4)
+The next-generation fuzzy logic system will provide more nuanced, expert-like risk assessment:
+
+**🧠 Fuzzy Input Variables:**
+- **Code Criticality** (0-10): Derived from LLM analysis of file purpose and architectural role
+- **Vulnerability Severity Score** (0-10): Aggregated severity considering count and impact
+- **Exposure Level** (0-10): How accessible the file is to external threats
+- **Confidence Factor** (0-1): LLM confidence in analysis accuracy
+
+**🎯 Fuzzy Rules Engine:**
+```
+IF Code_Criticality IS High AND Vulnerability_Severity IS Critical THEN Risk IS Very_High
+IF Exposure_Level IS High AND Vulnerability_Count IS Multiple THEN Risk IS High  
+IF Category IS Authentication AND Severity IS Medium THEN Risk IS High
+IF Confidence_Factor IS Low THEN Risk IS Reduced_By_Uncertainty
+```
+
+**✨ Advantages of Fuzzy Logic:**
+- **Handles Uncertainty**: Natural incorporation of LLM confidence levels
+- **Smooth Transitions**: No sharp boundaries between risk categories
+- **Expert Knowledge**: Encodes security professional reasoning in rules
+- **Contextual Assessment**: Complex interactions between multiple risk factors
+- **Human Interpretable**: Rules mirror how security experts think
 
 ### Priority Classification
 
@@ -367,6 +497,53 @@ priority_thresholds:
   CRITICAL: {min: 8.0, sla_hours: 4}
   HIGH: {min: 6.0, sla_hours: 24}
   # ... adjust thresholds as needed
+```
+
+#### Phase 4: Fuzzy Logic Configuration
+
+The fuzzy logic system will introduce advanced configuration options:
+
+```yaml
+# Fuzzy Logic Risk Assessment Configuration
+fuzzy_logic:
+  enabled: true  # Enable/disable fuzzy logic (fallback to rule-based)
+  
+  # Fuzzy membership functions configuration
+  membership_functions:
+    code_criticality:
+      low: [0, 0, 2, 4]      # Trapezoid: documentation, tests
+      medium: [2, 5, 8]      # Triangle: config, frontend  
+      high: [6, 8, 10, 10]   # Trapezoid: auth, API
+    
+    vulnerability_severity:
+      minimal: [0, 0, 1, 3]
+      moderate: [2, 4, 6]
+      severe: [5, 7, 9] 
+      critical: [8, 9, 10, 10]
+    
+    exposure_level:
+      protected: [0, 0, 2, 4]    # Internal utilities
+      exposed: [3, 5, 7]         # Backend services
+      highly_exposed: [6, 8, 10, 10]  # Public APIs
+
+  # Expert rules (can be customized per organization)
+  rules:
+    - "IF code_criticality IS high AND vulnerability_severity IS critical THEN risk IS very_high"
+    - "IF exposure_level IS highly_exposed AND vulnerability_count IS multiple THEN risk IS high"
+    - "IF category IS authentication AND vulnerability_severity IS moderate THEN risk IS high"
+    - "IF confidence_factor IS low THEN risk IS reduced_by_uncertainty"
+    
+  # Rule weights (for conflicting rules)
+  rule_weights:
+    critical_infrastructure: 1.0
+    exposure_based: 0.8
+    authentication_priority: 0.9
+    confidence_adjustment: 0.7
+
+# Migration settings
+migration:
+  dual_scoring: true  # Run both systems in parallel for comparison
+  validation_threshold: 0.8  # Confidence threshold for fuzzy adoption
 ```
 
 ### Usage Examples
@@ -420,7 +597,24 @@ The LLM analyzer classifies files into the following categories:
 - [x] **Priority classification with SLA response times**
 - [x] **YAML-based configuration for user customization**
 
-### Phase 4: Advanced Risk Features (Planned)
+### 🚧 Phase 4: Fuzzy Logic Risk Assessment (In Development)
+- [ ] **Fuzzy Logic Engine**: Replace rule-based scoring with intelligent fuzzy inference system
+- [ ] **Advanced Input Variables**: Code criticality, exposure level, vulnerability aggregation
+- [ ] **Expert Rule System**: Configurable fuzzy rules that mirror security expert reasoning
+- [ ] **Uncertainty Handling**: Natural incorporation of LLM confidence and analysis uncertainty
+- [ ] **Dual Scoring Mode**: Run both systems in parallel for validation and comparison
+- [ ] **Smooth Risk Transitions**: Eliminate sharp boundaries between risk categories
+- [ ] **Contextual Assessment**: Handle complex interactions between multiple risk factors
+
+#### Technical Implementation (Phase 4)
+- [ ] **scikit-fuzzy Integration**: Implement fuzzy logic using established Python library
+- [ ] **Membership Function Designer**: Visual tools for configuring fuzzy sets
+- [ ] **Rule Engine**: Flexible rule definition system with natural language syntax  
+- [ ] **Defuzzification Methods**: Multiple output aggregation strategies
+- [ ] **Performance Optimization**: Efficient batch processing for large repositories
+- [ ] **Migration Tools**: Smooth transition from rule-based to fuzzy logic scoring
+
+### Phase 5: Enterprise Risk Features (Planned)
 - [ ] Repository-level risk aggregation and reporting
 - [ ] Risk trend analysis and historical comparisons
 - [ ] Custom risk weight profiles for different industries
@@ -459,14 +653,22 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 ✅ **Phase 1 Complete**: GitHub integration and manifest generation  
 ✅ **Phase 2.5 Complete**: Multi-provider LLM analysis (OpenAI + AWS Bedrock)  
 ✅ **Phase 3 Complete**: Vulnerability scanning (Semgrep + Bandit) + **Smart Risk Scoring**  
-📋 **Phase 4 Planned**: Advanced risk analytics and enterprise features
+� **Phase 4 In Development**: **Fuzzy Logic Risk Assessment** - Next-generation intelligent scoring
 
-### 🎯 Latest: Configurable Risk Scoring System
+### 🎯 Current: Rule-Based Risk Scoring System (Phase 3)
 - **Multi-factor Assessment**: Combines vulnerability severity, file category, and security relevance
 - **User Configurable**: All scoring parameters customizable via YAML configuration
 - **Priority Classification**: Automatic CRITICAL/HIGH/MEDIUM/LOW/INFO categorization
 - **SLA Integration**: Response time recommendations for each priority level
 - **Real-world Tested**: Validated with Flask repository analysis (116 files, 11 vulnerable)
+
+### 🧠 Next: Fuzzy Logic Risk Assessment (Phase 4)
+- **Intelligent Inference**: Fuzzy logic system that mimics security expert reasoning
+- **Uncertainty Handling**: Natural incorporation of LLM confidence and analysis uncertainty
+- **Contextual Assessment**: Complex interactions between vulnerability severity, code criticality, and exposure
+- **Smooth Risk Gradients**: Eliminates artificial boundaries between risk categories
+- **Expert Knowledge Encoding**: Configurable rule system based on security professional expertise
+- **Migration Strategy**: Dual scoring mode for validation and smooth transition
 
 ---
 
